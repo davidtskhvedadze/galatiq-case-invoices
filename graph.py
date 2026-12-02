@@ -54,7 +54,7 @@ def validate_node(state: State) -> dict:
 def propose_node(state: State) -> dict:
     verdict = state.get("verdict")  # set only when the critic has already rejected a proposal
     try:
-        proposal = propose(state["case"], feedback=verdict.issues if verdict else None)
+        proposal = propose(state["case"], feedback=verdict.issues if verdict else None, db_path=state["db_path"])
     except Exception as error:
         return {"model_error": type(error).__name__}
     return {"proposal": proposal, "revisions": state["revisions"] + (1 if verdict else 0)}

@@ -1,14 +1,14 @@
-from typing import Literal
+from typing import Annotated, Literal
 
 from dotenv import load_dotenv
 from langchain_core.messages import ToolMessage
-from langchain_core.tools import tool
+from langchain_core.tools import InjectedToolArg, tool
 from langchain_xai import ChatXAI
 from pydantic import BaseModel, Field
 
 from pay import vendor_history
 from schema import Invoice
-from validate import Flag
+from validate import DB_PATH, Flag
 
 load_dotenv()
 
@@ -125,12 +125,12 @@ def case_file(invoice: Invoice, flags: list[Flag], policy: PolicyResult) -> str:
     )
 
 @tool
-def vendor_payment_history(vendor: str) -> str:
-    """Look up what Acme has already paid this vendor: number of completed payments, total and most recent date."""
-    return vendor_history(vendor)
+def vendor_payment_history(vendor: str, db_path: Annotated[str, InjectedToolArg] = DB_PATH) -> str:
+    """Look up what Acme has already paid this vendor: the number of completed payments and their total."""
+    return vendor_history(vendor, db_path)
 
 
-def propose(case: str, feedback: list[str] | None = None) -> Proposal:
+def propose(case: str, feedback: list[str] | None = None, db_path: str = DB_PATH) -> Proposal:
     llm = ChatXAI(model=APPROVAL_MODEL, temperature=0)
     messages = [("system", APPROVER_PROMPT), ("human", case)]
     if feedback:
@@ -143,7 +143,8 @@ def propose(case: str, feedback: list[str] | None = None) -> Proposal:
     if reply.tool_calls:
         messages.append(reply)
         for call in reply.tool_calls:
-            result = vendor_payment_history.invoke(call["args"])
+            # The model picks the vendor. Code picks the database, and the model never sees that argument.
+            result = vendor_payment_history.invoke({**call["args"], "db_path": db_path})
             messages.append(ToolMessage(content=result, tool_call_id=call["id"]))
             tool_results.append(f"vendor_payment_history({call['args'].get('vendor')!r}): {result}")
 

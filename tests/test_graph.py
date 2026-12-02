@@ -165,3 +165,16 @@ def test_each_stage_is_reported_in_order(db):
         state = run("any.txt", db, on_stage=lambda stage, update: stages.append(stage))
     assert stages == ["ingest", "validate", "propose", "critique", "propose", "critique", "decide", "pay"]
     assert state["status"] == "paid"
+
+def test_bank_failure_is_held_and_never_reported_as_paid(db):
+    with (
+        patch("graph.load_text", return_value="invoice text"),
+        patch("graph.extract", return_value=CLEAN),
+        patch("graph.propose", side_effect=[proposal("approve")]),
+        patch("graph.critique", side_effect=[AGREE]),
+        patch("pay.mock_payment", side_effect=ConnectionError("bank is down")),
+    ):
+        state = run("any.txt", db)
+    assert state["decision"].outcome == "approve"
+    assert state["payment"].status == "failed"
+    assert state["status"] == "held"

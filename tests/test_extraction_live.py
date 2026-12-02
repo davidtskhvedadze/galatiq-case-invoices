@@ -4,9 +4,10 @@ import pytest
 
 from ingest import extract, load_text
 
-pytestmark = pytest.mark.skipif(
-    not os.getenv("XAI_API_KEY"), reason="calls the real model, needs XAI_API_KEY"
-)
+pytestmark = [
+    pytest.mark.live,
+    pytest.mark.skipif(not os.getenv("XAI_API_KEY"), reason="calls the real model, needs XAI_API_KEY"),
+]
 
 # file, vendor, items as (name, quantity, unit price), total, currency, due date
 CASES = [

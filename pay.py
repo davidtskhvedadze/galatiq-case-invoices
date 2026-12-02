@@ -56,14 +56,14 @@ def check_duplicate(invoice: Invoice, db_path: str = DB_PATH) -> list[Flag]:
 def vendor_history(vendor: str, db_path: str = DB_PATH) -> str:
     """What Acme has already paid this vendor, as one sentence of facts."""
     with closing(connect(db_path)) as conn:
-        count, total_cents, latest = conn.execute(
-            "SELECT COUNT(*), COALESCE(SUM(amount_cents), 0), MAX(created_at) FROM payments"
+        count, total_cents = conn.execute(
+            "SELECT COUNT(*), COALESCE(SUM(amount_cents), 0) FROM payments"
             " WHERE status = 'paid' AND LOWER(vendor) = LOWER(?)",
             (vendor.strip(),),
         ).fetchone()
     if count == 0:
         return f"No completed payments to '{vendor}' on record."
-    return f"{count} completed payment(s) to '{vendor}', {total_cents / 100:.2f} in total, most recent on {latest[:10]}."
+    return f"{count} completed payment(s) to '{vendor}', {total_cents / 100:.2f} in total."
 
 def pay(invoice: Invoice, db_path: str = DB_PATH) -> PaymentResult:
     key = normalize_invoice_number(invoice.invoice_number)
