@@ -129,28 +129,24 @@ def critique(case: str, proposal: Proposal) -> Critique:
     proposed = f"<proposal>\n{proposal.model_dump_json(indent=2)}\n</proposal>"
     return llm.invoke([("system", CRITIC_PROMPT), ("human", f"{case}\n{proposed}")])
 
-def decide(invoice: Invoice, flags: list[Flag]) -> Decision:
-    policy = apply_policy(invoice, flags)
-    case = case_file(invoice, flags, policy)
-
-    try:
-        proposal = propose(case)
-        revisions = 0
-        while True:
-            verdict = critique(case, proposal)
-            if verdict.agrees or revisions == MAX_REVISIONS:
-                break
-            revisions += 1
-            proposal = propose(case, feedback=verdict.issues)
-    except Exception as error:  # the model is advisory: if it fails, a person decides
+def finalize(
+    policy: PolicyResult,
+    proposal: Proposal | None,
+    verdict: Critique | None,
+    revisions: int,
+    model_error: str | None = None,
+) -> Decision:
+    """Code has the last word: the model can make the outcome stricter, never more lenient."""
+    if model_error or proposal is None or verdict is None:
+        # The model is advisory. If it fails, a person decides.
         return Decision(
             outcome=stricter(policy.outcome, "review"),
             policy_outcome=policy.outcome,
             proposed_outcome=None,
-            reasoning=f"Model review unavailable ({type(error).__name__}). Sent to a person.",
+            reasoning=f"Model review unavailable ({model_error}). Sent to a person.",
             policy_reasons=policy.reasons,
             concerns=[],
-            revisions=0,
+            revisions=revisions,
             critic_agreed=False,
         )
 
