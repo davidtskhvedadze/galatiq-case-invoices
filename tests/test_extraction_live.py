@@ -28,3 +28,7 @@ def test_extraction(filename, vendor, items, total, currency, due_date):
     assert invoice.total == total
     assert invoice.currency == currency
     assert invoice.due_date == due_date
+
+def test_reads_an_invoice_number_under_an_unusual_label():  # "INV NO:    INV 1012"
+    invoice = extract(load_text("data/invoices/invoice_1012.txt"))
+    assert invoice.invoice_number is not None and "1012" in invoice.invoice_number

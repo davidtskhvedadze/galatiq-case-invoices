@@ -8,10 +8,10 @@ from pydantic import BaseModel
 from graph import State, run
 
 
-def emit(event: str, **fields) -> None:
-    """Print one JSON object per line, so the output can be read by a person or filtered by a program."""
+def emit(event: str, out=None, **fields) -> None:
+    """Write one JSON object per line. out is a file, or None for the screen."""
     record = {"time": datetime.now(timezone.utc).isoformat(timespec="seconds"), "event": event, **fields}
-    print(json.dumps(record, default=lambda v: v.model_dump() if isinstance(v, BaseModel) else str(v)), flush=True)
+    print(json.dumps(record, default=lambda v: v.model_dump() if isinstance(v, BaseModel) else str(v)), file=out, flush=True)
 
 
 def summary(state: State) -> dict:
@@ -25,23 +25,30 @@ def summary(state: State) -> dict:
         "flags": [flag.code for flag in state.get("flags", [])],
         "reasons": decision.policy_reasons if decision else [],
         "model_reasoning": decision.reasoning if decision else None,
+        "policy_outcome": decision.policy_outcome if decision else None,
+        "concerns": decision.concerns if decision else [],
         "revisions": decision.revisions if decision else 0,
         "payment": payment.status if payment else None,
         "error": state.get("error"),
     }
 
 
+def process(invoice_path: str, out=None) -> State:
+    """Run one invoice. Write a line per stage and a result line to out (the screen by default)."""
+
+    def on_stage(stage: str, update: dict) -> None:
+        emit("stage", out, invoice_path=invoice_path, stage=stage, **{k: v for k, v in update.items() if k != "case"})
+
+    state = run(invoice_path, on_stage=on_stage)
+    emit("result", out, **summary(state))
+    return state
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Process one invoice: ingest, validate, approve, pay.")
     parser.add_argument("--invoice_path", required=True, help="Path to a .txt, .json, .csv, .xml or .pdf invoice.")
     args = parser.parse_args()
-
-    def on_stage(stage: str, update: dict) -> None:
-        emit("stage", invoice_path=args.invoice_path, stage=stage, **{k: v for k, v in update.items() if k != "case"})
-
-    state = run(args.invoice_path, on_stage=on_stage)
-    emit("result", **summary(state))
-    return 1 if "error" in state else 0
+    return 1 if "error" in process(args.invoice_path) else 0
 
 
 if __name__ == "__main__":
