@@ -53,6 +53,17 @@ def check_duplicate(invoice: Invoice, db_path: str = DB_PATH) -> list[Flag]:
         return [Flag(code="DUPLICATE_INVOICE", message=f"{earlier} for the same amount.")]
     return [Flag(code="REVISED_INVOICE", message=f"{earlier}; this version asks for a different amount.")]
 
+def vendor_history(vendor: str, db_path: str = DB_PATH) -> str:
+    """What Acme has already paid this vendor, as one sentence of facts."""
+    with closing(connect(db_path)) as conn:
+        count, total_cents, latest = conn.execute(
+            "SELECT COUNT(*), COALESCE(SUM(amount_cents), 0), MAX(created_at) FROM payments"
+            " WHERE status = 'paid' AND LOWER(vendor) = LOWER(?)",
+            (vendor.strip(),),
+        ).fetchone()
+    if count == 0:
+        return f"No completed payments to '{vendor}' on record."
+    return f"{count} completed payment(s) to '{vendor}', {total_cents / 100:.2f} in total, most recent on {latest[:10]}."
 
 def pay(invoice: Invoice, db_path: str = DB_PATH) -> PaymentResult:
     key = normalize_invoice_number(invoice.invoice_number)
@@ -86,5 +97,5 @@ def pay(invoice: Invoice, db_path: str = DB_PATH) -> PaymentResult:
             )
 
     if succeeded:
-        return result("paid", f"Paid {invoice.total:.2f} to {invoice.vendor}.")
+        return result("paid", f"Paid {invoice.total:.2f} to {invoice.vendor}")
     return result("failed", f"The bank did not confirm payment for {key}. A person must check before any retry.")

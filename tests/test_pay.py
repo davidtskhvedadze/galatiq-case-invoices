@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 import pytest
 
-from pay import check_duplicate, pay
+from pay import check_duplicate, pay, vendor_history
 from schema import Invoice, LineItem
 
 
@@ -70,3 +70,20 @@ def test_same_number_and_amount_is_a_duplicate(db):
 def test_same_number_with_a_new_amount_is_a_revision(db):  # invoice_1004_revised.json
     pay(invoice(total=1890.0), db)
     assert [f.code for f in check_duplicate(invoice(total=5940.0), db)] == ["REVISED_INVOICE"]
+
+def test_vendor_with_no_payments_has_no_history(db):
+    assert vendor_history("Precision Parts Ltd.", db) == "No completed payments to 'Precision Parts Ltd.' on record."
+
+
+def test_vendor_history_counts_only_completed_payments(db):
+    pay(invoice(number="INV-1", total=1000.0), db)
+    pay(invoice(number="INV-2", total=500.0), db)
+    with patch("pay.mock_payment", return_value={"status": "error"}):
+        pay(invoice(number="INV-3", total=9999.0), db)
+    history = vendor_history("precision parts ltd.", db)  # the model may change the capitals
+    assert history.startswith("2 completed payment(s) to 'precision parts ltd.', 1500.00 in total")
+
+
+def test_vendor_history_treats_the_name_as_data_not_sql(db):
+    pay(invoice(), db)
+    assert vendor_history("x' OR '1'='1", db).startswith("No completed payments")
