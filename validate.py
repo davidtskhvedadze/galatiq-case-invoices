@@ -22,6 +22,11 @@ def normalize_item(name: str) -> str:
     without_remarks = re.sub(r"\(.*?\)", "", name)
     return re.sub(r"\s+", "", without_remarks).lower()
 
+def normalize_invoice_number(raw: str | None) -> str | None:
+    """'1002', 'INV 1012' and 'INV-1004' all become keys like 'INV-1004'."""
+    digits = re.search(r"\d+", raw or "")
+    return f"INV-{digits.group()}" if digits else None
+
 def lookup_inventory(item: str, db_path: str = DB_PATH) -> tuple[str, int, float | None] | None:
     """Return (catalog name, stock, list price) for an item, or None if it is not stocked."""
     with closing(sqlite3.connect(db_path)) as conn:
@@ -39,6 +44,8 @@ def validate(invoice: Invoice, db_path: str = DB_PATH) -> list[Flag]:
         flags.append(Flag(code=code, message=message))
 
     # 1. Required fields
+    if normalize_invoice_number(invoice.invoice_number) is None:
+        flag("MISSING_INVOICE_NUMBER", "No usable invoice number, so a duplicate payment could not be detected.")
     if not invoice.vendor:
         flag("MISSING_VENDOR", "No vendor name on the invoice.")
     if not invoice.due_date:

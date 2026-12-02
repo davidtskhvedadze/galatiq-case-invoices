@@ -15,6 +15,8 @@ HIGH_VALUE_THRESHOLD = 10_000
 
 # The vendor has to fix these and resubmit. Nobody at Acme can approve them as they stand.
 REJECT_CODES = {
+    "MISSING_INVOICE_NUMBER",
+    "DUPLICATE_INVOICE",
     "NO_ITEMS",
     "MISSING_VENDOR",
     "MISSING_TOTAL",
