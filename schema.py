@@ -21,7 +21,7 @@ class Invoice(BaseModel):
         default=None, description="Invoice number exactly as written. Null if missing."
     )
     vendor: str | None = Field(
-        default=None, description="Vendor name exactly as written. Null if missing or empty."
+        default=None, description="Vendor's current name only, exactly as written. Put former names or other remarks about the vendor in notes. Null if missing or empty."
     )
     items: list[LineItem]
     subtotal: float | None = Field(
@@ -42,7 +42,7 @@ class Invoice(BaseModel):
     )
     due_date: str | None = Field(
         default=None,
-        description="Due date exactly as written, for example '2026-02-01' or 'yesterday'. Null if missing.",
+        description="Due date. Use YYYY-MM-DD when the document states a calendar date in any format. If it is not a calendar date, such as 'yesterday', copy the words exactly and never calculate a date. Null if missing.",
     )
     notes: str | None = Field(
         default=None,
