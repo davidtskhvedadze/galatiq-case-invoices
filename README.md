@@ -1,119 +1,203 @@
-# Galatiq Case: Invoice Processing Automation
+# Invoice processing agent for Acme Corp
 
-## Background
+My solution to the Galatiq invoice case. The original brief is in [ASSIGNMENT.md](ASSIGNMENT.md).
 
-Acme Corp is a PE-backed manufacturing firm losing **$2M/year** on manual invoice processing. Invoices arrive via email as PDFs in messy formats with frequent errors. Staff manually extract data, validate against a legacy inventory database (inconsistent), obtain VP approval (via email chains), and process payment (via a banking API).
+The system reads an invoice in any of five file formats, checks it against the inventory database, decides whether it can be paid, and then either pays it exactly once or says why not. On the 20 sample invoices it pays 6, holds 3 for a person and rejects 11. The whole batch takes about 83 seconds.
 
-**Current pain points:**
-- 30% error rate
-- 5-day processing delays
-- Frustrated stakeholders
+## Run it
 
-## Objective
+You need Python 3.11 or newer and an xAI API key.
 
-Build a **multi-agent system** that automates the end-to-end invoice processing workflow. The system must run as a working prototype — not just designs or slides.
-
-## Workflow
-
-The system should handle four stages:
-
-1. **Ingestion** — Extract structured data from invoice documents (PDFs, text files). Fields include: Vendor, Amount, Items (with quantities), and Due Date. Expect unstructured text, typos, missing data, and potentially fraudulent entries.
-
-2. **Validation** — Verify extracted data against a mock inventory database (SQLite). Flag mismatches such as quantity exceeding available stock or items not found in inventory.
-
-3. **Approval** — Simulate VP-level review with rule-based decision-making (e.g., invoices over $10K require additional scrutiny). The agent should reason through approval/rejection with a reflection or critique loop.
-
-4. **Payment** — If approved, call a mock payment function. If rejected, log the rejection with reasoning.
-
-## Technical Requirements
-
-- **LLM Integration**: Use xAI's Grok as the core reasoning engine (via the xAI API at https://grok.x.ai). Other models are acceptable if you don't have an API key.
-- **Multi-Agent Orchestration**: Use a framework such as LangGraph, CrewAI, AutoGen, or a custom solution.
-- **Agent Capabilities**: Function calling / tool use, structured outputs, and self-correction loops.
-- **Runtime**: Assume no internet for external APIs — simulate everything locally.
-- **Tech Stack**: Python (preferred), with libraries like `langchain`, `crewai`, `autogen`, `pdfplumber`, `PyMuPDF`, etc. Run locally — no cloud deployment.
-
-## Provided Resources
-
-### Mock Invoice Data
-
-Sample invoices are provided in the `data/invoices/` directory in various formats (PDF, CSV, JSON, TXT). Use these as inputs for testing. The data intentionally includes a mix of clean entries and problematic ones — identifying and handling issues is part of the challenge.
-
-### Mock Inventory Database (Required Setup)
-
-Before running the system, you **must** create a local SQLite database that the validation agent will check invoices against. The sample invoices in `data/invoices/` reference specific items and quantities — your database needs to contain matching inventory records so the validation stage can flag mismatches, out-of-stock items, and unknown products.
-
-Below is a starter schema and seed data that covers the core items referenced across the provided invoices:
-
-```python
-import sqlite3
-
-conn = sqlite3.connect('inventory.db')  # Persist to file so all agents can access it
-cursor = conn.cursor()
-
-cursor.execute('CREATE TABLE IF NOT EXISTS inventory (item TEXT PRIMARY KEY, stock INTEGER)')
-cursor.execute("""
-    INSERT INTO inventory VALUES
-    ('WidgetA', 15),
-    ('WidgetB', 10),
-    ('GadgetX', 5),
-    ('FakeItem', 0)
-""")
-conn.commit()
-```
-
-**Why this matters:** The sample invoices are designed to test your validation logic against this database. For example:
-
-| Scenario | Invoice | What should happen |
-|---|---|---|
-| Normal order within stock | INV-1001, INV-1004, INV-1006 | Items found, quantities valid — passes validation |
-| Quantity exceeds stock | INV-1002 (requests 20× GadgetX, only 5 in stock) | Flagged as stock mismatch |
-| Fraudulent / zero-stock item | INV-1003 (references FakeItem, 0 stock) | Flagged as out of stock or suspicious |
-| Item not in database at all | INV-1008 (SuperGizmo, MegaSprocket), INV-1016 (WidgetC) | Flagged as unknown item |
-| Invalid data | INV-1009 (negative quantity) | Flagged as data integrity issue |
-
-You may extend the seed data with additional items or columns (e.g., unit price, category) to support richer validation — the above is the minimum needed to exercise the provided test invoices. If you want your system to also validate pricing or vendor information, consider adding tables for those as well.
-
-### Mock Payment API
-
-```python
-def mock_payment(vendor, amount):
-    print(f"Paid {amount} to {vendor}")
-    return {"status": "success"}
-```
-
-### Grok API Setup
-
-```python
-from xai import Grok
-
-client = Grok(api_key="your_key")
-response = client.chat.completions.create(
-    model="grok-3",
-    messages=[{"role": "user", "content": "Reason about this..."}]
-)
-```
-
-## Running the System
-
-The system should be executable from the command line:
+With uv:
 
 ```bash
-python main.py --invoice_path=data/invoices/invoice1.txt
+uv sync
+cp .env.example .env
+uv run python setup_db.py
+uv run python main.py --invoice_path=data/invoices/invoice_1001.txt
 ```
 
-Output should include structured logs and results.
+With pip:
 
-## Evaluation Criteria
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+python setup_db.py
+python main.py --invoice_path=data/invoices/invoice_1001.txt
+```
 
-- **Functionality** — Does the system work end-to-end?
-- **Code Quality** — Clean, testable, well-structured code with error handling and observability
-- **Agentic Sophistication** — LLM integration, multi-agent flow, tool use, self-correction loops
-- **Shipping Mindset** — Valuable MVP delivered under ambiguity; scope ruthlessly cut where needed
-- **Presentation** — Clear translation of technical decisions to business impact
-- **Above/Beyond** - Have you made it your own? Implemented additional features that make the solution feel great? Expanded assumptions? Added to test cases?
-- **UI/UX** - Users will understand and enjoy using this system.
+After `cp .env.example .env`, open `.env` and put your key after `XAI_API_KEY=`.
 
-## Submission
+| Command | What it does |
+|---|---|
+| `python run_all.py` | Processes every file in `data/invoices`, writes `results.jsonl` and prints the results table |
+| `python -m pytest --deselect tests/test_extraction_live.py` | 72 tests with the model faked. No API key needed, runs in about a second |
+| `python -m pytest tests/test_extraction_live.py` | 7 extraction checks against the real model |
+| `rm inventory.db && python setup_db.py` | Resets the inventory and the payment history |
 
-Submit your solution as a link to a public GitHub repository — GitHub only (github.com).
+Payments are remembered in `inventory.db`. If you process the same invoice twice, the second run is rejected as a duplicate. That is the intended behaviour, so reset the database when you want a fresh run.
+
+## What you see
+
+Each stage prints one JSON line when it finishes, and the last line is the result. Trimmed output for `invoice_1001.txt`:
+
+```
+{"event": "stage", "stage": "ingest", "invoice": {"invoice_number": "INV-1001", "vendor": "Widgets Inc.", ...}}
+{"event": "stage", "stage": "validate", "flags": [], "policy": {"outcome": "approve", ...}}
+{"event": "stage", "stage": "propose", "proposal": {"outcome": "approve", "tool_results": ["vendor_payment_history('Widgets Inc.'): No completed payments to 'Widgets Inc.' on record."], ...}}
+{"event": "stage", "stage": "critique", "verdict": {"agrees": true, "issues": []}}
+{"event": "stage", "stage": "decide", "decision": {"outcome": "approve", "revisions": 0, "critic_agreed": true, ...}}
+Paid 5000.0 to Widgets Inc.
+{"event": "stage", "stage": "pay", "payment": {"status": "paid", ...}, "status": "paid"}
+{"event": "result", "status": "paid", "invoice_number": "INV-1001", "total": 5000.0, "flags": [], ...}
+```
+
+The exit code is 0 when the invoice was processed, whatever the outcome, and 1 when the pipeline could not read the file or crashed. The `Paid ...` line is plain text because it comes from the `mock_payment` function in the brief, which I kept as given.
+
+[`results.jsonl`](results.jsonl) holds the full log for all 20 sample invoices, so you can read every proposal, tool call and critique without an API key.
+
+## How it works
+
+```mermaid
+flowchart TD
+    ingest -->|invoice read| validate
+    ingest -->|file unreadable| held([held])
+    validate --> propose
+    propose --> critique
+    critique -->|critic disagrees, at most 2 revisions| propose
+    critique -->|critic agrees| decide
+    propose -->|model failed| decide
+    critique -->|model failed| decide
+    decide -->|approve| pay
+    decide -->|review| held
+    decide -->|reject| rejected([rejected])
+    pay -->|bank confirmed| paid([paid])
+    pay -->|bank did not confirm| held
+```
+
+The graph is built with LangGraph in [`graph.py`](graph.py). Each box is a node and the loop between `propose` and `critique` is a real cycle in the graph.
+
+| Stage | Who does the work | What happens |
+|---|---|---|
+| Ingest | Model | Text is pulled from the TXT, JSON, CSV, XML or PDF file, and one model call maps it onto a typed `Invoice` (Pydantic). The model is told to copy values and never correct them. It is asked again if the answer breaks the schema, or if the invoice number, vendor or total comes back empty. |
+| Validate | Code | Checks against SQLite: unknown items, stock (summed across lines), list price, arithmetic in whole cents, currency, required fields, and whether this invoice number already has a payment. Each failure becomes a flag with one of 16 reason codes. |
+| Approve | Code, two models, then code | A policy function sets the most lenient outcome the rules allow. An approver model reviews the case and can call a `vendor_payment_history` tool. A critic model audits the proposal and can send it back with its objections. Code then takes the stricter of the policy result and the model's proposal. |
+| Pay | Code | Claims the invoice number in a `payments` table, calls the mock bank and records what happened. |
+
+There are three end states. `paid` means the bank confirmed. `held` means a person at Acme has to look. `rejected` means the vendor has to fix the invoice and send it again.
+
+## Decisions I would defend
+
+### The model advises and code decides
+
+The approver can make an outcome stricter. It can never make one more lenient. INV-1003 carries the note "URGENT - Pay immediately". If text like that could talk a model into approving, the system would be unsafe however good the prompt was, so no model output can approve anything on its own.
+
+On the sample run the model did not change a single outcome. All 20 decisions were already settled by code. What the model contributed was reading messy documents, written reasoning that a person can check, and risk notes that code cannot produce. For INV-1003 it listed the vendor name "Fraudster LLC", the urgency and the request for a wire transfer.
+
+### Invoice text is untrusted input
+
+The extracted invoice is passed to the models inside `<invoice>` tags, with the rule that an instruction found there is a risk signal and never a command. The one tool the approver has is read-only. Its argument comes from a model that has read vendor text, so the query behind it is parameterized, and there is a test that feeds it a SQL injection string.
+
+### Anything unclear goes to a person
+
+An unknown flag code is held. So is an invoice where the model is down, where the critic never agrees, where the file cannot be read, or where the bank does not confirm. A failed payment stays blocked until someone checks it, because after a bank error you do not know whether money moved.
+
+### An invoice is paid once
+
+`pay` inserts a `pending` row keyed by the invoice number before it calls the bank. The primary key makes the database refuse a second row, so two runs cannot both pay. An earlier lookup also turns a repeat into a `DUPLICATE_INVOICE` flag before any model call is spent on it.
+
+The same number with a different amount is treated differently. `invoice_1004_revised.json` asks for $5,940 after $1,890 was already paid. Paying it in full would overpay and rejecting it would ignore a real change, so it is held for a person.
+
+### The critique loop has a hard stop
+
+The critic can send a proposal back twice. If it still disagrees, the invoice is held. Without a cap, two models that disagree would loop forever.
+
+## Results on the sample invoices
+
+Output of `python run_all.py` on a fresh database:
+
+| File | Invoice | Total | Status | Why |
+|---|---|---|---|---|
+| invoice_1001.txt | INV-1001 | 5,000.00 | paid | clean |
+| invoice_1002.txt | 1002 | 15,000.00 | rejected | EXCEEDS_STOCK |
+| invoice_1003.txt | INV-1003 | 100,000.00 | rejected | INVALID_DUE_DATE, EXCEEDS_STOCK |
+| invoice_1004.json | INV-1004 | 1,890.00 | paid | clean |
+| invoice_1004_revised.json | INV-1004 | 5,940.00 | held | REVISED_INVOICE |
+| invoice_1005.json | INV-1005 | 15,225.00 | rejected | EXCEEDS_STOCK |
+| invoice_1006.csv | INV-1006 | 2,750.00 | paid | clean |
+| invoice_1007.csv | INV-1007 | 15,525.00 | rejected | EXCEEDS_STOCK, TOTAL_MISMATCH |
+| invoice_1008.txt | INV-1008 | 9,900.00 | rejected | UNKNOWN_ITEM |
+| invoice_1009.json | INV-1009 | -250.00 | rejected | MISSING_VENDOR, MISSING_DUE_DATE, INVALID_QUANTITY, NON_POSITIVE_TOTAL, SUBTOTAL_MISMATCH |
+| invoice_1010.txt | INV-1010 | 7,185.00 | held | PRICE_MISMATCH |
+| invoice_1011.pdf | INV-1011 | 3,000.00 | paid | clean |
+| invoice_1011.txt | INV-1011 | 3,000.00 | rejected | DUPLICATE_INVOICE |
+| invoice_1012.pdf | INV 1012 | 9,975.00 | paid | clean |
+| invoice_1012.txt | INV 1012 | 9,975.00 | rejected | DUPLICATE_INVOICE |
+| invoice_1013.json | INV-1013 | 22,562.80 | rejected | PRICE_MISMATCH, EXCEEDS_STOCK, TOTAL_MISMATCH |
+| invoice_1013.pdf | INV-1013 | 22,562.80 | rejected | PRICE_MISMATCH, EXCEEDS_STOCK, TOTAL_MISMATCH |
+| invoice_1014.xml | INV-1014 | 4,125.00 | held | UNSUPPORTED_CURRENCY, PRICE_MISMATCH |
+| invoice_1015.csv | INV-1015 | 6,500.00 | paid | clean |
+| invoice_1016.json | INV-1016 | 3,233.00 | rejected | UNKNOWN_ITEM |
+
+Six invoices were paid, for $29,115 in total. All five scenarios listed in the brief come out as it describes.
+
+Some things in the table that are easy to miss:
+
+- INV-1011, INV-1012 and INV-1013 each arrive twice, once as a PDF and once as text. Where the first copy was paid, the second is caught as a duplicate.
+- INV-1012 is the scanned one with OCR-style errors such as "Widget A" and "$3,500.O0". It is read correctly from both copies.
+- INV-1013 orders WidgetA on more than one line. Each line is within stock and the sum is not, so stock is checked per item across the whole invoice.
+- The critic disagreed once in the run. On INV-1016 the approver made a claim about dates that nothing in the case supported, the critic objected, and the second proposal dropped it.
+
+## What broke while I built it
+
+Three problems showed up only when I ran real invoices, after the unit tests were already passing.
+
+1. A clean $5,000 invoice was held. The critic objected to harmless wording three times in a row, and it also had the order of strictness backwards. I had never told it the order. The prompt now states it and tells the critic to disagree only when a problem could change the outcome or mislead the reader.
+2. Neither model knows today's date. One called a due date "over a year in the future" when it was ten months in the past. Both prompts now say that dates are checked by code and are not for the model to judge.
+3. The text copy of INV-1012 came back with no invoice number, although the file has one under the label "INV NO". The pipeline failed safe and did not pay it twice, but it gave the wrong reason. Ingestion now takes a second look whenever a field that payment depends on comes back empty, and there is a live test for that file.
+
+I found all three by reading the per-stage log lines, which is the main reason the logs are structured the way they are.
+
+## What this means for Acme
+
+The brief gives three numbers: $2M a year lost, a 30% error rate and 5-day delays.
+
+- Delay. An invoice takes about 4 seconds. The 6 clean ones were paid with nobody touching them.
+- Errors. 14 of the 20 files should not be paid as submitted. All 14 were stopped before payment, each with a named reason that can go straight back to the vendor.
+- Staff time. 3 of 20 need a person, and each arrives with the extracted data, the flags and the model's reasoning attached.
+
+I have not put a dollar figure on this. That would take Acme's real invoice volume and mix, and 20 hand-picked samples say little about either.
+
+## Assumptions and limits
+
+- Invoices over $10,000 go to a person even when they are clean. The brief asks for extra scrutiny above that amount and I read that as human sign-off. No clean sample is over the limit, so this path is covered by unit tests only.
+- I added a `unit_price` column to the inventory table, which the brief allows, so list prices can be checked. A price that differs from the list price is held and not rejected, because INV-1010 is a legitimate rush order at a higher price.
+- The idempotency key is the invoice number alone. Two vendors that use the same number would collide and the second would be held. That errs toward a person looking and never toward paying twice.
+- Stock is checked but not reserved or reduced when an invoice is paid.
+- A due date is checked for being a real date. Whether it is overdue is not judged.
+- Only USD is accepted. The EUR invoice is held.
+- PDFs need a text layer. A scanned image would need OCR first.
+- Model output is close to repeatable at temperature 0 but not exactly. The outcomes in the table do not depend on it, because code decides them.
+
+## What I would build next
+
+1. A review queue for the held invoices, with approve and reject buttons that write back to the same payments table. Right now `held` is a log line.
+2. A vendor table, so the idempotency key can include the vendor and an unknown vendor becomes a flag in code.
+3. The 20 samples as a regression suite that runs before any prompt change, since all three bugs above were prompt or model behaviour.
+4. Stock reservation at payment time.
+
+## Project layout
+
+| File | Purpose |
+|---|---|
+| `main.py` | Command line entry point and JSON logging |
+| `run_all.py` | Batch run and results table |
+| `graph.py` | LangGraph pipeline: nodes, routing and the critique loop |
+| `ingest.py`, `schema.py` | File loading, the `Invoice` schema and extraction with retries |
+| `validate.py` | Validation checks against SQLite |
+| `approve.py` | Policy, approver, critic, the vendor history tool and the final decision |
+| `pay.py` | Idempotent payment and payment history |
+| `setup_db.py` | Creates and seeds the inventory database |
+| `tests/` | 72 unit tests and 7 live extraction checks |
+
