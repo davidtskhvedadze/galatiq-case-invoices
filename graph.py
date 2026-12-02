@@ -118,13 +118,16 @@ builder.add_edge("pay", END)
 app = builder.compile()
 
 
-def run(invoice_path: str, db_path: str = DB_PATH) -> State:
+def run(invoice_path: str, db_path: str = DB_PATH, on_stage=None) -> State:
     """Process one invoice. Whatever goes wrong, the result is 'held', never a crash and never a payment."""
+    state: State = {"invoice_path": invoice_path, "db_path": db_path}
     try:
-        return app.invoke({"invoice_path": invoice_path, "db_path": db_path})
+        for mode, chunk in app.stream(state, stream_mode=["updates", "values"]):
+            if mode == "values":
+                state = chunk  # the whole state after the latest step
+            elif on_stage:
+                for stage, update in chunk.items():
+                    on_stage(stage, update)  # only what that stage added or changed
     except Exception as error:
-        return {
-            "invoice_path": invoice_path,
-            "status": "held",
-            "error": f"Pipeline error ({type(error).__name__}: {error}). A person must check.",
-        }
+        return {**state, "status": "held", "error": f"Pipeline error ({type(error).__name__}: {error}). A person must check."}
+    return state

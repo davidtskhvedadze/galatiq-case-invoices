@@ -151,3 +151,17 @@ def test_unexpected_crash_is_held_not_raised(db):
         state = run("any.txt", "/no/such/folder/inventory.db")
     assert state["status"] == "held"
     assert "Pipeline error" in state["error"]
+
+
+def test_each_stage_is_reported_in_order(db):
+    stages = []
+    with (
+        patch("graph.load_text", return_value="invoice text"),
+        patch("graph.extract", return_value=CLEAN),
+        patch("graph.propose", side_effect=[proposal("review"), proposal("approve")]),
+        patch("graph.critique", side_effect=[DISAGREE, AGREE]),
+        patch("pay.mock_payment", return_value={"status": "success"}),
+    ):
+        state = run("any.txt", db, on_stage=lambda stage, update: stages.append(stage))
+    assert stages == ["ingest", "validate", "propose", "critique", "propose", "critique", "decide", "pay"]
+    assert state["status"] == "paid"
