@@ -20,7 +20,7 @@ uv run python main.py --invoice_path=data/invoices/invoice_1001.txt
 With pip:
 
 ```bash
-python -m venv .venv && source .venv/bin/activate
+python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
 python setup_db.py
@@ -28,6 +28,8 @@ python main.py --invoice_path=data/invoices/invoice_1001.txt
 ```
 
 After `cp .env.example .env`, open `.env` and put your key after `XAI_API_KEY=`.
+
+The commands in the rest of this page are written for the pip setup. With uv, put `uv run` in front of each one, for example `uv run python server.py`.
 
 | Command | What it does |
 |---|---|
