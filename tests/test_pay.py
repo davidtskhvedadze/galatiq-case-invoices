@@ -3,8 +3,8 @@ from unittest.mock import patch
 
 import pytest
 
-from pay import check_duplicate, pay, vendor_history
-from schema import Invoice, LineItem
+from pipeline.pay import check_duplicate, clear_payments, pay, vendor_history
+from pipeline.schema import Invoice, LineItem
 
 
 @pytest.fixture
@@ -30,7 +30,7 @@ def test_first_payment_succeeds(db):
 
 
 def test_same_invoice_five_times_is_paid_once(db):
-    with patch("pay.mock_payment", return_value={"status": "success"}) as bank:
+    with patch("pipeline.pay.mock_payment", return_value={"status": "success"}) as bank:
         statuses = [pay(invoice(), db).status for _ in range(5)]
     assert statuses == ["paid", "duplicate", "duplicate", "duplicate", "duplicate"]
     assert bank.call_count == 1
@@ -42,13 +42,13 @@ def test_differently_written_numbers_are_the_same_invoice(db):
 
 
 def test_bank_refusal_is_recorded_as_failed(db):
-    with patch("pay.mock_payment", return_value={"status": "error"}):
+    with patch("pipeline.pay.mock_payment", return_value={"status": "error"}):
         assert pay(invoice(), db).status == "failed"
     assert stored_status(db, "INV-1004") == "failed"
 
 
 def test_bank_crash_is_recorded_as_failed_and_blocks_a_blind_retry(db):
-    with patch("pay.mock_payment", side_effect=ConnectionError("bank is down")):
+    with patch("pipeline.pay.mock_payment", side_effect=ConnectionError("bank is down")):
         assert pay(invoice(), db).status == "failed"
     assert pay(invoice(), db).status == "duplicate"
 
@@ -78,7 +78,7 @@ def test_vendor_with_no_payments_has_no_history(db):
 def test_vendor_history_counts_only_completed_payments(db):
     pay(invoice(number="INV-1", total=1000.0), db)
     pay(invoice(number="INV-2", total=500.0), db)
-    with patch("pay.mock_payment", return_value={"status": "error"}):
+    with patch("pipeline.pay.mock_payment", return_value={"status": "error"}):
         pay(invoice(number="INV-3", total=9999.0), db)
     history = vendor_history("precision parts ltd.", db)  # the model may change the capitals
     assert history.startswith("2 completed payment(s) to 'precision parts ltd.', 1500.00 in total")
@@ -87,3 +87,10 @@ def test_vendor_history_counts_only_completed_payments(db):
 def test_vendor_history_treats_the_name_as_data_not_sql(db):
     pay(invoice(), db)
     assert vendor_history("x' OR '1'='1", db).startswith("No completed payments")
+
+
+def test_clearing_payments_lets_an_invoice_be_paid_again(db):
+    pay(invoice(), db)
+    assert clear_payments(db) == 1
+    assert check_duplicate(invoice(), db) == []
+    assert pay(invoice(), db).status == "paid"

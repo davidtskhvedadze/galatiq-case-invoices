@@ -2,7 +2,7 @@ from unittest.mock import MagicMock, patch
 
 from langchain_core.messages import AIMessage, ToolMessage
 
-from approve import Proposal, propose
+from pipeline.approve import Proposal, propose
 
 NO_HISTORY = "No completed payments to 'Test Co.' on record."
 TOOL_CALL = {"name": "vendor_payment_history", "args": {"vendor": "Test Co."}, "id": "call_1"}
@@ -18,7 +18,7 @@ def fake_model(first_reply, final_answer):
 
 def run_propose(first_reply, final_answer):
     llm = fake_model(first_reply, final_answer)
-    with patch("approve.ChatXAI", return_value=llm), patch("approve.vendor_history", return_value=NO_HISTORY) as lookup:
+    with patch("pipeline.approve.ChatXAI", return_value=llm), patch("pipeline.approve.vendor_history", return_value=NO_HISTORY) as lookup:
         result = propose("case text", db_path="test.db")
     round_two_messages = llm.with_structured_output.return_value.invoke.call_args.args[0]
     return result, lookup, round_two_messages

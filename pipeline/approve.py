@@ -6,9 +6,9 @@ from langchain_core.tools import InjectedToolArg, tool
 from langchain_xai import ChatXAI
 from pydantic import BaseModel, Field
 
-from pay import vendor_history
-from schema import Invoice
-from validate import DB_PATH, Flag
+from pipeline.pay import vendor_history
+from pipeline.schema import Invoice
+from pipeline.validate import DB_PATH, Flag
 
 load_dotenv()
 

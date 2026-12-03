@@ -6,7 +6,7 @@ from contextlib import closing
 
 from pydantic import BaseModel
 
-from schema import Invoice
+from pipeline.schema import Invoice
 
 DB_PATH = "inventory.db"
 SUPPORTED_CURRENCIES = {"USD"}

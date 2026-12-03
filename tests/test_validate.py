@@ -2,8 +2,8 @@ import sqlite3
 
 import pytest
 
-from schema import Invoice, LineItem
-from validate import normalize_item, validate
+from pipeline.schema import Invoice, LineItem
+from pipeline.validate import normalize_item, validate
 
 
 @pytest.fixture

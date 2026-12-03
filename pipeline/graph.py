@@ -2,7 +2,7 @@ from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
-from approve import (
+from pipeline.approve import (
     MAX_REVISIONS,
     Critique,
     Decision,
@@ -14,10 +14,10 @@ from approve import (
     finalize,
     propose,
 )
-from ingest import extract, load_text
-from pay import PaymentResult, check_duplicate, pay
-from schema import Invoice
-from validate import DB_PATH, Flag, validate
+from pipeline.ingest import extract, load_text
+from pipeline.pay import PaymentResult, check_duplicate, pay
+from pipeline.schema import Invoice
+from pipeline.validate import DB_PATH, Flag, validate
 
 
 class State(TypedDict, total=False):

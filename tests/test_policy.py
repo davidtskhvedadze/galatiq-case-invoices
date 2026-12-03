@@ -1,8 +1,8 @@
 import pytest
 
-from approve import REJECT_CODES, apply_policy, stricter
-from schema import Invoice, LineItem
-from validate import Flag
+from pipeline.approve import REJECT_CODES, apply_policy, stricter
+from pipeline.schema import Invoice, LineItem
+from pipeline.validate import Flag
 
 
 def invoice(total):

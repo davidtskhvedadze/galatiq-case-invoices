@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 from pydantic import BaseModel
 
-from graph import State, run
+from pipeline.graph import State, run
 
 
 def emit(event: str, out=None, **fields) -> None:

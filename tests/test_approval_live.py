@@ -3,9 +3,9 @@ import sqlite3
 
 import pytest
 
-from graph import run
-from pay import pay
-from schema import Invoice, LineItem
+from pipeline.graph import run
+from pipeline.pay import pay
+from pipeline.schema import Invoice, LineItem
 
 pytestmark = [
     pytest.mark.live,

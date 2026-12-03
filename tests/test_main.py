@@ -4,8 +4,8 @@ from unittest.mock import patch
 import pytest
 
 from main import main
-from pay import PaymentResult
-from schema import Invoice, LineItem
+from pipeline.pay import PaymentResult
+from pipeline.schema import Invoice, LineItem
 
 INVOICE = Invoice(invoice_number="INV-1", vendor="Test Co.", total=1000.0, items=[LineItem(item="WidgetA", quantity=4)])
 PAYMENT = PaymentResult(status="paid", invoice_number="INV-1", amount=1000.0, message="Paid 1000.00 to Test Co.")

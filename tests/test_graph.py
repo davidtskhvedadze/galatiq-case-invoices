@@ -3,9 +3,9 @@ from unittest.mock import patch
 
 import pytest
 
-from approve import Critique, Proposal
-from graph import run
-from schema import Invoice, LineItem
+from pipeline.approve import Critique, Proposal
+from pipeline.graph import run
+from pipeline.schema import Invoice, LineItem
 
 
 @pytest.fixture
@@ -42,11 +42,11 @@ def proposal(outcome):
 def process(db, extracted, proposals, critiques):
     """Run the whole graph with the model and the bank faked."""
     with (
-        patch("graph.load_text", return_value="invoice text"),
-        patch("graph.extract", return_value=extracted),
-        patch("graph.propose", side_effect=proposals) as propose,
-        patch("graph.critique", side_effect=critiques) as critique,
-        patch("pay.mock_payment", return_value={"status": "success"}) as bank,
+        patch("pipeline.graph.load_text", return_value="invoice text"),
+        patch("pipeline.graph.extract", return_value=extracted),
+        patch("pipeline.graph.propose", side_effect=proposals) as propose,
+        patch("pipeline.graph.critique", side_effect=critiques) as critique,
+        patch("pipeline.pay.mock_payment", return_value={"status": "success"}) as bank,
     ):
         return run("any.txt", db), propose, critique, bank
 
@@ -139,7 +139,7 @@ def test_revised_invoice_goes_to_a_person(db):  # invoice_1004_revised.json
 
 
 def test_unreadable_file_is_held_and_the_model_is_never_asked(db):
-    with patch("graph.propose") as propose:
+    with patch("pipeline.graph.propose") as propose:
         state = run("no/such/file.txt", db)
     assert state["status"] == "held"
     assert "FileNotFoundError" in state["error"]
@@ -147,7 +147,7 @@ def test_unreadable_file_is_held_and_the_model_is_never_asked(db):
 
 
 def test_unexpected_crash_is_held_not_raised(db):
-    with patch("graph.load_text", return_value="text"), patch("graph.extract", return_value=CLEAN):
+    with patch("pipeline.graph.load_text", return_value="text"), patch("pipeline.graph.extract", return_value=CLEAN):
         state = run("any.txt", "/no/such/folder/inventory.db")
     assert state["status"] == "held"
     assert "Pipeline error" in state["error"]
@@ -156,11 +156,11 @@ def test_unexpected_crash_is_held_not_raised(db):
 def test_each_stage_is_reported_in_order(db):
     stages = []
     with (
-        patch("graph.load_text", return_value="invoice text"),
-        patch("graph.extract", return_value=CLEAN),
-        patch("graph.propose", side_effect=[proposal("review"), proposal("approve")]),
-        patch("graph.critique", side_effect=[DISAGREE, AGREE]),
-        patch("pay.mock_payment", return_value={"status": "success"}),
+        patch("pipeline.graph.load_text", return_value="invoice text"),
+        patch("pipeline.graph.extract", return_value=CLEAN),
+        patch("pipeline.graph.propose", side_effect=[proposal("review"), proposal("approve")]),
+        patch("pipeline.graph.critique", side_effect=[DISAGREE, AGREE]),
+        patch("pipeline.pay.mock_payment", return_value={"status": "success"}),
     ):
         state = run("any.txt", db, on_stage=lambda stage, update: stages.append(stage))
     assert stages == ["ingest", "validate", "propose", "critique", "propose", "critique", "decide", "pay"]
@@ -168,11 +168,11 @@ def test_each_stage_is_reported_in_order(db):
 
 def test_bank_failure_is_held_and_never_reported_as_paid(db):
     with (
-        patch("graph.load_text", return_value="invoice text"),
-        patch("graph.extract", return_value=CLEAN),
-        patch("graph.propose", side_effect=[proposal("approve")]),
-        patch("graph.critique", side_effect=[AGREE]),
-        patch("pay.mock_payment", side_effect=ConnectionError("bank is down")),
+        patch("pipeline.graph.load_text", return_value="invoice text"),
+        patch("pipeline.graph.extract", return_value=CLEAN),
+        patch("pipeline.graph.propose", side_effect=[proposal("approve")]),
+        patch("pipeline.graph.critique", side_effect=[AGREE]),
+        patch("pipeline.pay.mock_payment", side_effect=ConnectionError("bank is down")),
     ):
         state = run("any.txt", db)
     assert state["decision"].outcome == "approve"

@@ -1,7 +1,7 @@
 from pathlib import Path
 from dotenv import load_dotenv
 from langchain_xai import ChatXAI
-from schema import Invoice
+from pipeline.schema import Invoice
 
 import pdfplumber
 

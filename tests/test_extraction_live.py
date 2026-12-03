@@ -2,7 +2,7 @@ import os
 
 import pytest
 
-from ingest import extract, load_text
+from pipeline.ingest import extract, load_text
 
 pytestmark = [
     pytest.mark.live,

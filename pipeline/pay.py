@@ -5,8 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from schema import Invoice
-from validate import DB_PATH, Flag, cents, normalize_invoice_number
+from pipeline.schema import Invoice
+from pipeline.validate import DB_PATH, Flag, cents, normalize_invoice_number
 
 
 class PaymentResult(BaseModel):
@@ -52,6 +52,12 @@ def check_duplicate(invoice: Invoice, db_path: str = DB_PATH) -> list[Flag]:
     if invoice.total is not None and cents(invoice.total) == amount_cents:
         return [Flag(code="DUPLICATE_INVOICE", message=f"{earlier} for the same amount.")]
     return [Flag(code="REVISED_INVOICE", message=f"{earlier}; this version asks for a different amount.")]
+
+def clear_payments(db_path: str = DB_PATH) -> int:
+    """Forget every payment and say how many there were. For testing only: it lets the sample invoices be paid again."""
+    with closing(connect(db_path)) as conn, conn:
+        return conn.execute("DELETE FROM payments").rowcount
+
 
 def vendor_history(vendor: str, db_path: str = DB_PATH) -> str:
     """What Acme has already paid this vendor, as one sentence of facts."""
